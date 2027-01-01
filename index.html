@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2027 · 元旦烟花照片秀</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 全屏夜空与 3D 烟花 Canvas -->
+  <canvas id="fireworksCanvas" aria-label="烟花夜空画布"></canvas>
+
+  <!-- 跨年烫金主题寄语层（支持用户自定义文字与字体） -->
+  <div id="heroTitleOverlay" class="hero-title-overlay font-serif" aria-live="polite">
+    <h1 id="heroTitleText" class="hero-title-text">2027 · HAPPY NEW YEAR</h1>
+  </div>
+
+  <!-- 照片“开灯/关灯”浅入浅出舞台 -->
+  <div id="photoStage" aria-live="polite"></div>
+
+  <!-- 压轴“星河回眸”合照星阵层 -->
+  <div id="finaleConstellation" class="finale-constellation" aria-hidden="true"></div>
+
+  <!-- 前景景深微尘 Canvas（从照片前方轻轻飘过，增强电影空间景深） -->
+  <canvas id="foregroundDust" aria-hidden="true"></canvas>
+
+  <!-- 窗口拖拽上传提示层 -->
+  <div id="dragOverlay" class="drag-overlay" aria-hidden="true">
+    <div class="drag-box">
+      <div class="drag-icon">✨</div>
+      <p class="drag-title">松开即可添加照片</p>
+      <p class="drag-sub">最多支持 12 张照片，每发烟花绽放一张专属回忆</p>
+    </div>
+  </div>
+
+  <!-- 左上角轻量状态 HUD -->
+  <header id="hudStatus" class="hud-status ui-chrome">
+    <div class="hud-pill">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="hudText">等待上传照片（最多 12 张）</span>
+    </div>
+    <p class="hud-tip">点击夜空任意位置发射烟花 · 静置 3 秒自动隐身界面</p>
+  </header>
+
+  <!-- 初始欢迎与上传引导卡片 -->
+  <section id="welcomeCard" class="welcome-card ui-chrome" role="region" aria-label="上传照片开始烟花秀">
+    <div class="welcome-glow"></div>
+    <div class="welcome-badge">2027 · HAPPY NEW YEAR</div>
+    <h2 class="welcome-title">元旦烟花照片秀</h2>
+    <p class="welcome-desc">
+      上传 1 ～ 12 张照片，烟花数量将与你的照片数量一一对应。<br />
+      每次烟花绽放，照片如暖灯点亮般由暗到亮浮现，伴随余晖渐暗隐去。
+    </p>
+    <div class="welcome-actions">
+      <button id="welcomeUploadBtn" class="btn-primary" type="button">
+        <span class="btn-icon">📷</span>
+        <span>选择照片开始（最多 12 张）</span>
+      </button>
+      <button id="previewOnlyBtn" class="btn-ghost" type="button">
+        先看看纯烟花效果
+      </button>
+    </div>
+    <p class="welcome-hint">支持 JPG / PNG / WebP，可直接将照片拖拽到页面中</p>
+  </section>
+
+  <!-- 底部磨砂玻璃控制栏 -->
+  <nav id="controlBar" class="control-bar ui-chrome" aria-label="烟花秀控制栏">
+    <input id="fileInput" type="file" accept="image/*" multiple hidden />
+    <input id="bgmInput" type="file" accept="audio/*" hidden />
+
+    <button id="uploadBtn" class="ctrl-btn ctrl-btn-accent" type="button" title="上传照片（最多12张）">
+      <span class="ctrl-icon">＋</span>
+      <span class="ctrl-label">上传照片</span>
+      <span id="photoCountBadge" class="count-badge">0/12</span>
+    </button>
+
+    <div class="ctrl-divider"></div>
+
+    <button id="autoPlayBtn" class="ctrl-btn active" type="button" title="自动定时绽放开关 (Space)">
+      <span class="ctrl-icon" id="autoPlayIcon">⏸</span>
+      <span class="ctrl-label" id="autoPlayLabel">自动绽放</span>
+    </button>
+
+    <button id="soundBtn" class="ctrl-btn active" type="button" title="真实烟花音效开关">
+      <span class="ctrl-icon" id="soundIcon">🔊</span>
+      <span class="ctrl-label" id="soundLabel">音效开</span>
+    </button>
+
+    <button id="bgmBtn" class="ctrl-btn" type="button" title="导入或播放/暂停背景音乐 (MP3/WAV)">
+      <span class="ctrl-icon" id="bgmIcon">🎵</span>
+      <span class="ctrl-label" id="bgmLabel">配乐</span>
+    </button>
+
+    <button id="settingsBtn" class="ctrl-btn" type="button" title="自定义跨年寄语、字体与音乐">
+      <span class="ctrl-icon">✨</span>
+      <span class="ctrl-label">寄语</span>
+    </button>
+
+    <button id="galleryBtn" class="ctrl-btn" type="button" title="管理已上传照片">
+      <span class="ctrl-icon">🖼</span>
+      <span class="ctrl-label">相册</span>
+    </button>
+
+    <button id="hideUiBtn" class="ctrl-btn" type="button" title="锁定隐藏界面 (快捷键 H)">
+      <span class="ctrl-icon">👁</span>
+      <span class="ctrl-label">隐藏</span>
+    </button>
+  </nav>
+
+  <!-- 沉浸模式下显示的恢复 UI 小按钮 -->
+  <button id="restoreUiBtn" class="restore-ui-btn" type="button" title="显示控制栏 (快捷键 H)">
+    显示控制栏
+  </button>
+
+  <!-- 寄语文字、字体风格与 BGM 设置浮层 -->
+  <aside id="settingsDrawer" class="settings-drawer ui-chrome" aria-label="寄语与配乐设置" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">跨年寄语与配乐</h2>
+        <p class="drawer-subtitle">自定义夜空烫金文字、字体与背景音乐</p>
+      </div>
+      <button id="closeSettingsBtn" class="icon-close-btn" type="button" aria-label="关闭设置">✕</button>
+    </div>
+
+    <div class="settings-body">
+      <div class="field-group">
+        <label class="field-label" for="titleInput">夜空寄语文字</label>
+        <input
+          id="titleInput"
+          class="text-input"
+          type="text"
+          maxlength="40"
+          value="2027 · HAPPY NEW YEAR"
+          placeholder="例如：2027 · HAPPY NEW YEAR"
+        />
+      </div>
+
+      <div class="field-group">
+        <span class="field-label">字体风格</span>
+        <div id="fontStylePicker" class="font-picker">
+          <button type="button" class="font-chip active" data-font="font-serif">优雅衬线</button>
+          <button type="button" class="font-chip" data-font="font-calligraphy">国风楷韵</button>
+          <button type="button" class="font-chip" data-font="font-modern">极简现代</button>
+          <button type="button" class="font-chip" data-font="font-italic">浪漫斜体</button>
+        </div>
+      </div>
+
+      <div class="field-group field-row">
+        <span class="field-label" style="margin-bottom:0">显示夜空寄语</span>
+        <label class="switch">
+          <input id="showTitleToggle" type="checkbox" checked />
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <div class="field-group">
+        <span class="field-label">背景音乐（BGM）</span>
+        <div class="bgm-panel">
+          <span id="bgmTrackName" class="bgm-track-name">尚未导入音乐</span>
+          <button id="chooseBgmBtn" class="btn-secondary btn-sm" type="button">选择音频</button>
+        </div>
+        <div class="volume-row">
+          <span class="volume-label">配乐音量</span>
+          <input id="bgmVolumeSlider" type="range" min="0" max="100" value="38" />
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 照片管理抽屉 -->
+  <aside id="photoDrawer" class="photo-drawer ui-chrome" aria-label="已上传照片列表" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">烟花相册</h2>
+        <p class="drawer-subtitle" id="drawerSubtitle">已上传 0 / 12 张 · 每轮发射 0 发烟花</p>
+      </div>
+      <button id="closeDrawerBtn" class="icon-close-btn" type="button" aria-label="关闭相册">✕</button>
+    </div>
+
+    <div id="photoGrid" class="photo-grid">
+      <div class="empty-grid-tip">还没有上传照片，点击下方按钮添加 1～12 张吧</div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="drawerAddBtn" class="btn-secondary" type="button">＋ 添加照片</button>
+      <button id="clearAllBtn" class="btn-danger" type="button" disabled>清空全部</button>
+    </div>
+  </aside>
+
+  <!-- 轻量 Toast 提示容器 -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
