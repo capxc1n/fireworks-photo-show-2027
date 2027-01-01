@@ -13,26 +13,40 @@
   const rand = (min, max) => Math.random() * (max - min) + min;
   const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
-  // 生成自然不规则的“烟花炸裂星芒”SVG 羽化遮罩（舒展大气的放射星芒轮廓）
+  // 生成自然柔和的“烟花星芒”SVG 羽化遮罩（平滑贝塞尔圆润星角 + 柔焦羽化边缘）
   function createFireworkStarburstMaskUrl(spikes = 11) {
     const cx = 100;
     const cy = 100;
-    const pts = [];
+    const verts = [];
     const totalPts = spikes * 2;
     const phase = rand(0, Math.PI * 2);
 
     for (let i = 0; i < totalPts; i++) {
       const isOuter = i % 2 === 0;
       const baseAngle = phase + (Math.PI * 2 * i) / totalPts;
-      const angle = baseAngle + rand(-0.1, 0.1);
-      // 外尖角舒展错落（85~97），内凹谷保留饱满中心（63~74）
-      const radius = isOuter ? rand(85, 97) : rand(63, 74);
-      const px = cx + Math.cos(angle) * radius;
-      const py = cy + Math.sin(angle) * radius;
-      pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+      const angle = baseAngle + rand(-0.09, 0.09);
+      // 略微留出外圈羽化呼吸空间（80~91），中心饱满（63~73），避免模糊裁边
+      const radius = isOuter ? rand(80, 91) : rand(63, 73);
+      verts.push({
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius
+      });
     }
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="b" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.1"/></filter></defs><polygon points="${pts.join(' ')}" fill="white" filter="url(#b)"/></svg>`;
+    // 用中点二次贝塞尔曲线平滑连接所有顶点，彻底消除生硬折角
+    const last = verts[verts.length - 1];
+    const first = verts[0];
+    let d = `M ${((last.x + first.x) / 2).toFixed(1)},${((last.y + first.y) / 2).toFixed(1)}`;
+    for (let i = 0; i < verts.length; i++) {
+      const curr = verts[i];
+      const next = verts[(i + 1) % verts.length];
+      const mx = (curr.x + next.x) / 2;
+      const my = (curr.y + next.y) / 2;
+      d += ` Q ${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+    }
+    d += ' Z';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="b" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="5.5"/></filter></defs><path d="${d}" fill="white" filter="url(#b)"/></svg>`;
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }
 
