@@ -13,8 +13,8 @@
   const rand = (min, max) => Math.random() * (max - min) + min;
   const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
-  // 生成自然不规则的“烟花炸裂星芒”SVG 羽化遮罩（类似手绘烟花锯齿放射轮廓）
-  function createFireworkStarburstMaskUrl(spikes = 20) {
+  // 生成自然不规则的“烟花炸裂星芒”SVG 羽化遮罩（舒展大气的放射星芒轮廓）
+  function createFireworkStarburstMaskUrl(spikes = 11) {
     const cx = 100;
     const cy = 100;
     const pts = [];
@@ -24,9 +24,9 @@
     for (let i = 0; i < totalPts; i++) {
       const isOuter = i % 2 === 0;
       const baseAngle = phase + (Math.PI * 2 * i) / totalPts;
-      const angle = baseAngle + rand(-0.07, 0.07);
-      // 外尖角长短错落（84~97），内凹谷保留足够饱满中心（60~73）确保主体清晰
-      const radius = isOuter ? rand(84, 97) : rand(60, 73);
+      const angle = baseAngle + rand(-0.1, 0.1);
+      // 外尖角舒展错落（85~97），内凹谷保留饱满中心（63~74）
+      const radius = isOuter ? rand(85, 97) : rand(63, 74);
       const px = cx + Math.cos(angle) * radius;
       const py = cy + Math.sin(angle) * radius;
       pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
@@ -2026,7 +2026,7 @@
         const img = document.createElement('img');
         img.src = photo.url;
         img.alt = photo.name || '星河回眸照片';
-        img.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(18));
+        img.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(11));
 
         card.appendChild(img);
 
@@ -2178,7 +2178,7 @@
       frame.className = 'photo-frame';
       frame.style.width = `${boxW}px`;
       frame.style.height = `${boxH}px`;
-      frame.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(Math.floor(rand(18, 23))));
+      frame.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(Math.floor(rand(10, 14))));
 
       const img = document.createElement('img');
       img.src = photoData.url;
