@@ -13,8 +13,8 @@
   const rand = (min, max) => Math.random() * (max - min) + min;
   const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
-  // 生成自然柔和的“烟花星芒”SVG 羽化遮罩（平滑贝塞尔圆润星角 + 柔焦羽化边缘）
-  function createFireworkStarburstMaskUrl(spikes = 11) {
+  // E 版：生成 12 角微修清晰烟花轮廓 + 同步暖金星光发光描边（maskUrl + outlineSrc）
+  function createFireworkStarburstStyle(spikes = 12, glowRgb = '255, 222, 148') {
     const cx = 100;
     const cy = 100;
     const verts = [];
@@ -24,30 +24,40 @@
     for (let i = 0; i < totalPts; i++) {
       const isOuter = i % 2 === 0;
       const baseAngle = phase + (Math.PI * 2 * i) / totalPts;
-      const angle = baseAngle + rand(-0.09, 0.09);
-      // 略微留出外圈羽化呼吸空间（80~91），中心饱满（63~73），避免模糊裁边
-      const radius = isOuter ? rand(80, 91) : rand(63, 73);
+      const angle = baseAngle + rand(-0.08, 0.08);
+      const radius = isOuter ? rand(86, 95) : rand(69, 76);
       verts.push({
         x: cx + Math.cos(angle) * radius,
         y: cy + Math.sin(angle) * radius
       });
     }
 
-    // 用中点二次贝塞尔曲线平滑连接所有顶点，彻底消除生硬折角
-    const last = verts[verts.length - 1];
-    const first = verts[0];
-    let d = `M ${((last.x + first.x) / 2).toFixed(1)},${((last.y + first.y) / 2).toFixed(1)}`;
-    for (let i = 0; i < verts.length; i++) {
+    // 短控制点微修圆角（cornerRound = 0.15）：保留利落烟花尖角的同时去掉尖锐生硬感
+    const cornerRound = 0.15;
+    const n = verts.length;
+    let d = '';
+    for (let i = 0; i < n; i++) {
+      const prev = verts[(i - 1 + n) % n];
       const curr = verts[i];
-      const next = verts[(i + 1) % verts.length];
-      const mx = (curr.x + next.x) / 2;
-      const my = (curr.y + next.y) / 2;
-      d += ` Q ${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+      const next = verts[(i + 1) % n];
+      const p1x = curr.x + (prev.x - curr.x) * cornerRound;
+      const p1y = curr.y + (prev.y - curr.y) * cornerRound;
+      const p2x = curr.x + (next.x - curr.x) * cornerRound;
+      const p2y = curr.y + (next.y - curr.y) * cornerRound;
+      d += i === 0
+        ? `M ${p1x.toFixed(1)},${p1y.toFixed(1)}`
+        : ` L ${p1x.toFixed(1)},${p1y.toFixed(1)}`;
+      d += ` Q ${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`;
     }
     d += ' Z';
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="b" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="5.5"/></filter></defs><path d="${d}" fill="white" filter="url(#b)"/></svg>`;
-    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+    const maskSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="b" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.2"/></filter></defs><path d="${d}" fill="white" filter="url(#b)"/></svg>`;
+    const outlineSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="${d}" fill="none" stroke="rgba(${glowRgb}, 0.9)" stroke-width="1.6" filter="url(#g)"/></svg>`;
+
+    return {
+      maskUrl: `url('data:image/svg+xml;charset=utf-8,${encodeURIComponent(maskSvg)}')`,
+      outlineSrc: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(outlineSvg)}`
+    };
   }
 
   function hslToRgb(h, s, l) {
@@ -2037,12 +2047,20 @@
         card.style.setProperty('--rot', `${rand(-5, 5).toFixed(1)}deg`);
         card.style.setProperty('--delay', `${idx * 95}ms`);
 
+        const burstStyle = createFireworkStarburstStyle(12, '255, 222, 148');
+
         const img = document.createElement('img');
         img.src = photo.url;
         img.alt = photo.name || '星河回眸照片';
-        img.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(11));
+        img.style.setProperty('--burst-mask', burstStyle.maskUrl);
+
+        const outline = document.createElement('img');
+        outline.className = 'photo-outline-overlay';
+        outline.src = burstStyle.outlineSrc;
+        outline.alt = '';
 
         card.appendChild(img);
+        card.appendChild(outline);
 
         card.addEventListener('animationend', () => card.remove());
         this.finaleConstellation.appendChild(card);
@@ -2188,11 +2206,13 @@
       const frameWrap = document.createElement('div');
       frameWrap.className = 'photo-frame-wrap';
 
+      const burstStyle = createFireworkStarburstStyle(12, '255, 224, 152');
+
       const frame = document.createElement('div');
       frame.className = 'photo-frame';
       frame.style.width = `${boxW}px`;
       frame.style.height = `${boxH}px`;
-      frame.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(Math.floor(rand(10, 14))));
+      frame.style.setProperty('--burst-mask', burstStyle.maskUrl);
 
       const img = document.createElement('img');
       img.src = photoData.url;
@@ -2205,10 +2225,16 @@
       const veil = document.createElement('div');
       veil.className = 'lamp-veil';
 
+      const outline = document.createElement('img');
+      outline.className = 'photo-outline-overlay';
+      outline.src = burstStyle.outlineSrc;
+      outline.alt = '';
+
       frame.appendChild(img);
       frame.appendChild(vignette);
       frame.appendChild(veil);
       frameWrap.appendChild(frame);
+      frameWrap.appendChild(outline);
       wrapper.appendChild(halo);
       wrapper.appendChild(frameWrap);
 
