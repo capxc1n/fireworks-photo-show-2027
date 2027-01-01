@@ -13,6 +13,29 @@
   const rand = (min, max) => Math.random() * (max - min) + min;
   const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
+  // 生成自然不规则的“烟花炸裂星芒”SVG 羽化遮罩（类似手绘烟花锯齿放射轮廓）
+  function createFireworkStarburstMaskUrl(spikes = 20) {
+    const cx = 100;
+    const cy = 100;
+    const pts = [];
+    const totalPts = spikes * 2;
+    const phase = rand(0, Math.PI * 2);
+
+    for (let i = 0; i < totalPts; i++) {
+      const isOuter = i % 2 === 0;
+      const baseAngle = phase + (Math.PI * 2 * i) / totalPts;
+      const angle = baseAngle + rand(-0.07, 0.07);
+      // 外尖角长短错落（84~97），内凹谷保留足够饱满中心（60~73）确保主体清晰
+      const radius = isOuter ? rand(84, 97) : rand(60, 73);
+      const px = cx + Math.cos(angle) * radius;
+      const py = cy + Math.sin(angle) * radius;
+      pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none"><defs><filter id="b" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.1"/></filter></defs><polygon points="${pts.join(' ')}" fill="white" filter="url(#b)"/></svg>`;
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+  }
+
   function hslToRgb(h, s, l) {
     const sn = s / 100;
     const ln = l / 100;
@@ -2003,12 +2026,9 @@
         const img = document.createElement('img');
         img.src = photo.url;
         img.alt = photo.name || '星河回眸照片';
-
-        const vignette = document.createElement('div');
-        vignette.className = 'photo-vignette';
+        img.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(18));
 
         card.appendChild(img);
-        card.appendChild(vignette);
 
         card.addEventListener('animationend', () => card.remove());
         this.finaleConstellation.appendChild(card);
@@ -2077,13 +2097,18 @@
               const r = data[idx];
               const g = data[idx + 1];
               const b = data[idx + 2];
+              const nx = (x + 0.5) / cols - 0.5;
+              const ny = (y + 0.5) / rows - 0.5;
+              // 按烟花星芒大致径向轮廓过滤最外四角像素，让聚拢与碎裂的星火更贴合烟花轮廓
+              const dist = Math.hypot(nx * 2, ny * 2);
+              if (dist > 0.96) continue;
               // 提亮暗部像素少许，让星火粒子在黑夜中更璀璨通透
               const br = Math.min(255, Math.round(r * 1.12 + 24));
               const bg = Math.min(255, Math.round(g * 1.12 + 22));
               const bb = Math.min(255, Math.round(b * 1.12 + 20));
               samples.push({
-                nx: (x + 0.5) / cols - 0.5,
-                ny: (y + 0.5) / rows - 0.5,
+                nx,
+                ny,
                 r: br,
                 g: bg,
                 b: bb
@@ -2107,18 +2132,18 @@
         this.photoStage.firstElementChild.remove();
       }
 
-      // 按原图宽高比计算精确展示尺寸，确保粒子点阵与柔边原图严丝合缝重合
+      // 按原图宽高比计算精确展示尺寸（略放大一点以抵消烟花锯齿边缘裁切，让中间画面更饱满清晰）
       const aspect = photoData.aspect || 1;
-      const maxW = Math.min(315, window.innerWidth * 0.6);
-      const maxH = Math.min(315, window.innerHeight * 0.46);
+      const maxW = Math.min(350, window.innerWidth * 0.66);
+      const maxH = Math.min(350, window.innerHeight * 0.52);
       let boxW = maxW;
       let boxH = boxW / aspect;
       if (boxH > maxH) {
         boxH = maxH;
         boxW = boxH * aspect;
       }
-      boxW = Math.max(135, Math.round(boxW));
-      boxH = Math.max(115, Math.round(boxH));
+      boxW = Math.max(155, Math.round(boxW));
+      boxH = Math.max(135, Math.round(boxH));
 
       // 计算安全显示坐标，防止屏幕边缘爆炸时照片被裁切
       const padX = Math.max(boxW * 0.58, Math.min(185, window.innerWidth * 0.34));
@@ -2146,10 +2171,14 @@
       const halo = document.createElement('div');
       halo.className = 'photo-halo';
 
+      const frameWrap = document.createElement('div');
+      frameWrap.className = 'photo-frame-wrap';
+
       const frame = document.createElement('div');
       frame.className = 'photo-frame';
       frame.style.width = `${boxW}px`;
       frame.style.height = `${boxH}px`;
+      frame.style.setProperty('--burst-mask', createFireworkStarburstMaskUrl(Math.floor(rand(18, 23))));
 
       const img = document.createElement('img');
       img.src = photoData.url;
@@ -2165,8 +2194,9 @@
       frame.appendChild(img);
       frame.appendChild(vignette);
       frame.appendChild(veil);
+      frameWrap.appendChild(frame);
       wrapper.appendChild(halo);
-      wrapper.appendChild(frame);
+      wrapper.appendChild(frameWrap);
 
       // 阶段 3（约 3.5s 关灯瞬间）：照片由亮渐暗的同时重新碎裂成彩色+暖金余烬星尘缓缓垂落
       const dissolveTimer = setTimeout(() => {
