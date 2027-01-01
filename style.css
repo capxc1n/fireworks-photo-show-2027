@@ -148,8 +148,8 @@ body {
 }
 
 /* =========================================================
-   照片“开灯由暗到亮 → Ken Burns 推镜停留 → 关灯由亮到暗”
-   无相框 + 柔边暗角融合
+   照片“烟花粒子聚拢开灯 → 柔边原图停留 → 关灯碎裂成余烬星尘”
+   无相框 + 四周极柔和羽化渐隐（保留原图比例）
    ========================================================= */
 .burst-photo {
   position: absolute;
@@ -157,7 +157,7 @@ body {
   top: 50%;
   --glow-rgb: 255, 206, 128;
   --rot: 0deg;
-  --duration: 4600ms;
+  --duration: 5200ms;
   transform-origin: center center;
   will-change: transform, opacity, filter;
   animation: lampPhotoLifecycle var(--duration) cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
@@ -166,53 +166,52 @@ body {
 /* 背后的暖灯径向光晕层 */
 .photo-halo {
   position: absolute;
-  inset: -48px;
-  border-radius: 36px;
+  inset: -52px;
+  border-radius: 50%;
   background: radial-gradient(
     circle at center,
-    rgba(var(--glow-rgb), 0.42) 0%,
-    rgba(var(--glow-rgb), 0.15) 45%,
+    rgba(var(--glow-rgb), 0.38) 0%,
+    rgba(var(--glow-rgb), 0.14) 46%,
     rgba(var(--glow-rgb), 0) 74%
   );
-  filter: blur(22px);
+  filter: blur(24px);
   pointer-events: none;
   animation: lampHaloLifecycle var(--duration) ease-in-out forwards;
 }
 
-/* 无相框纯净照片容器 */
+/* 无相框纯净柔边羽化照片容器：四边自然融进暗夜 */
 .photo-frame {
   position: relative;
-  border-radius: 14px;
-  box-shadow:
-    0 22px 58px rgba(0, 0, 0, 0.72),
-    0 0 36px rgba(var(--glow-rgb), 0.28);
+  border-radius: 18px;
   overflow: hidden;
+  /* 双向柔和边缘羽化遮罩：保留原图比例不裁人像，同时四边丝滑隐入夜空 */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, black 11%, black 89%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 11%, black 89%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 11%, black 89%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 11%, black 89%, transparent 100%);
+  mask-composite: intersect;
 }
 
 .photo-frame img {
   display: block;
-  max-width: min(305px, 60vw);
-  max-height: min(305px, 46vh);
-  min-width: 140px;
-  min-height: 110px;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  border-radius: 14px;
   animation: photoKenBurns var(--duration) ease-out forwards;
 }
 
-/* 四周极克制的暗夜柔边羽化暗角，消除生硬矩形贴图感 */
+/* 四周微暗角融合，进一步消除边界感 */
 .photo-vignette {
   position: absolute;
   inset: 0;
-  border-radius: 14px;
   pointer-events: none;
-  box-shadow: inset 0 0 28px 8px rgba(2, 3, 10, 0.56);
   background: radial-gradient(
     ellipse at center,
-    rgba(0, 0, 0, 0) 58%,
-    rgba(2, 3, 10, 0.34) 100%
+    rgba(0, 0, 0, 0) 56%,
+    rgba(2, 3, 10, 0.38) 100%
   );
 }
 
@@ -220,81 +219,94 @@ body {
 .lamp-veil {
   position: absolute;
   inset: 0;
-  border-radius: 14px;
   pointer-events: none;
   background: radial-gradient(
-    circle at 50% 45%,
-    rgba(255, 248, 225, 0.46) 0%,
-    rgba(var(--glow-rgb), 0.14) 55%,
-    rgba(0, 0, 0, 0.22) 100%
+    circle at 50% 48%,
+    rgba(255, 250, 232, 0.52) 0%,
+    rgba(var(--glow-rgb), 0.16) 56%,
+    rgba(0, 0, 0, 0.2) 100%
   );
   mix-blend-mode: screen;
   animation: lampVeilLifecycle var(--duration) ease-in-out forwards;
 }
 
 @keyframes photoKenBurns {
-  0% { transform: scale(1.0); }
-  100% { transform: scale(1.065); }
+  0% { transform: scale(0.98); }
+  22% { transform: scale(1.0); }
+  100% { transform: scale(1.055); }
 }
 
+/* 5.2s 电影舒缓节奏：
+   0% ~ 10% (0~0.52s)：粒子从爆炸中心向四周绽放聚拢，原图尚在暗处
+   10% ~ 23% (0.52~1.2s)：星火聚齐瞬间“开灯”由暗到亮，无缝融合成清晰原图
+   23% ~ 68% (1.2~3.54s)：清晰柔边原图高光悬浮停留
+   68% ~ 86% (3.54~4.47s)：“关灯”由亮到暗，同时碎裂为余烬星尘飘散
+   86% ~ 100%：原图彻底隐去，只留星尘在夜空缓缓垂落熄灭 */
 @keyframes lampPhotoLifecycle {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.26) rotate(var(--rot));
-    filter: brightness(0.06) saturate(0.6);
+    transform: translate(-50%, -50%) scale(0.72) rotate(var(--rot));
+    filter: brightness(0.08) blur(5px) saturate(0.7);
   }
-  8% {
-    opacity: 0.38;
-    transform: translate(-50%, -50%) scale(0.76) rotate(var(--rot));
-    filter: brightness(0.32) saturate(0.8);
+  9% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.86) rotate(var(--rot));
+    filter: brightness(0.18) blur(3.5px) saturate(0.85);
   }
-  19% {
+  16% {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scale(0.98) rotate(var(--rot));
+    filter: brightness(0.85) blur(1px) saturate(1.05);
+  }
+  23% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.04) rotate(var(--rot));
-    filter: brightness(1.24) saturate(1.1);
+    transform: translate(-50%, -50%) scale(1.02) rotate(var(--rot));
+    filter: brightness(1.22) blur(0px) saturate(1.1);
   }
-  27% {
+  30% {
     opacity: 1;
-    transform: translate(-50%, -50.5%) scale(1.0) rotate(var(--rot));
-    filter: brightness(1.02) saturate(1.02);
+    transform: translate(-50%, -50.4%) scale(1.0) rotate(var(--rot));
+    filter: brightness(1.02) blur(0px) saturate(1.02);
   }
-  70% {
+  67% {
     opacity: 1;
-    transform: translate(-50%, -52.5%) scale(1.01) rotate(var(--rot));
-    filter: brightness(1.0) saturate(1.0);
+    transform: translate(-50%, -52%) scale(1.01) rotate(var(--rot));
+    filter: brightness(1.0) blur(0px) saturate(1.0);
   }
-  82% {
-    opacity: 0.72;
-    transform: translate(-50%, -53.5%) scale(0.985) rotate(var(--rot));
-    filter: brightness(0.45) saturate(0.78);
+  75% {
+    opacity: 0.68;
+    transform: translate(-50%, -52.6%) scale(0.995) rotate(var(--rot));
+    filter: brightness(0.55) blur(1px) saturate(0.82);
   }
-  92% {
-    opacity: 0.22;
-    transform: translate(-50%, -54.5%) scale(0.955) rotate(var(--rot));
-    filter: brightness(0.14) saturate(0.5);
+  84% {
+    opacity: 0.12;
+    transform: translate(-50%, -53.2%) scale(0.97) rotate(var(--rot));
+    filter: brightness(0.16) blur(2.5px) saturate(0.55);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -55.5%) scale(0.92) rotate(var(--rot));
-    filter: brightness(0.04) saturate(0.4);
+    transform: translate(-50%, -54%) scale(0.95) rotate(var(--rot));
+    filter: brightness(0.05) blur(4px) saturate(0.4);
   }
 }
 
 @keyframes lampHaloLifecycle {
   0% { opacity: 0; transform: scale(0.45); }
-  19% { opacity: 1; transform: scale(1.12); }
-  28% { opacity: 0.72; transform: scale(1.0); }
-  70% { opacity: 0.62; transform: scale(1.02); }
-  85% { opacity: 0.14; transform: scale(0.75); }
-  100% { opacity: 0; transform: scale(0.5); }
+  12% { opacity: 0.55; transform: scale(0.95); }
+  23% { opacity: 1; transform: scale(1.1); }
+  32% { opacity: 0.68; transform: scale(1.0); }
+  67% { opacity: 0.58; transform: scale(1.02); }
+  80% { opacity: 0.16; transform: scale(0.8); }
+  100% { opacity: 0; transform: scale(0.55); }
 }
 
 @keyframes lampVeilLifecycle {
   0% { opacity: 0; }
-  17% { opacity: 0.65; }
-  30% { opacity: 0.09; }
-  70% { opacity: 0.07; }
-  88% { opacity: 0; }
+  15% { opacity: 0.52; }
+  23% { opacity: 0.66; }
+  34% { opacity: 0.08; }
+  67% { opacity: 0.06; }
+  80% { opacity: 0; }
   100% { opacity: 0; }
 }
 
