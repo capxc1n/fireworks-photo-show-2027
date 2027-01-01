@@ -179,20 +179,16 @@ body {
   animation: lampHaloLifecycle var(--duration) ease-in-out forwards;
 }
 
-/* 无相框纯净柔边羽化照片容器：四边自然融进暗夜 */
+/* 烟花炸裂星芒轮廓照片容器：通过动态 SVG 遮罩裁成不规则烟花尖角并带柔光羽化 */
 .photo-frame {
   position: relative;
-  border-radius: 18px;
   overflow: hidden;
-  /* 双向柔和边缘羽化遮罩：保留原图比例不裁人像，同时四边丝滑隐入夜空 */
-  -webkit-mask-image:
-    linear-gradient(to right, transparent 0%, black 11%, black 89%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, black 11%, black 89%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent 0%, black 11%, black 89%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, black 11%, black 89%, transparent 100%);
-  mask-composite: intersect;
+  -webkit-mask-image: var(--burst-mask);
+  mask-image: var(--burst-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 .photo-frame img {
@@ -201,6 +197,12 @@ body {
   height: 100%;
   object-fit: cover;
   animation: photoKenBurns var(--duration) ease-out forwards;
+}
+
+/* 柔和暖光外轮廓投影（沿烟花星芒锯齿发光） */
+.burst-photo .photo-frame-wrap {
+  position: relative;
+  filter: drop-shadow(0 0 18px rgba(var(--glow-rgb), 0.52));
 }
 
 /* 四周微暗角融合，进一步消除边界感 */
@@ -316,11 +318,8 @@ body {
 .constellation-photo {
   position: absolute;
   transform: translate(-50%, -50%);
-  border-radius: 12px;
   overflow: hidden;
-  box-shadow:
-    0 14px 38px rgba(0, 0, 0, 0.7),
-    0 0 26px rgba(255, 212, 136, 0.32);
+  filter: drop-shadow(0 0 16px rgba(255, 212, 136, 0.42));
   opacity: 0;
   animation: constellationLifecycle 4200ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
   animation-delay: var(--delay, 0ms);
@@ -328,9 +327,15 @@ body {
 
 .constellation-photo img {
   display: block;
-  width: clamp(92px, 11vw, 146px);
-  height: clamp(92px, 11vw, 146px);
+  width: clamp(104px, 12.5vw, 162px);
+  height: clamp(104px, 12.5vw, 162px);
   object-fit: cover;
+  -webkit-mask-image: var(--burst-mask);
+  mask-image: var(--burst-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 @keyframes constellationLifecycle {
