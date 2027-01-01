@@ -3,8 +3,9 @@
 
   const MAX_PHOTOS = 12;
   const MAX_ACTIVE_PHOTOS = 6;
-  const PHOTO_DURATION_MS = 4600;
+  const PHOTO_DURATION_MS = 5200;
   const MAX_PARTICLES = 1500;
+  const IS_MOBILE = window.innerWidth <= 768;
 
   // =========================================================
   // 工具函数
@@ -368,6 +369,7 @@
       this.smokeClouds = [];
       this.rockets = [];
       this.particles = [];
+      this.photoParticles = [];
       this.flashes = [];
       this.delayedBursts = [];
       this.time = 0;
@@ -843,6 +845,100 @@
       }
     }
 
+    /**
+     * 照片烟花粒子系统（混合演变核心）：
+     * - phase 'form' (0 ~ 1.15s)：采样自照片真实像素颜色的星火粒子从爆炸中心呈烟花状绽放并精准落位到照片像素位置
+     * - phase 'dissolve' (3.5s ~ 5.2s)：照片关灯瞬间，在原像素位置重新化作彩色与暖金余烬星尘，随重力垂落闪烁熄灭
+     */
+    spawnPhotoFormBurst(originX, originY, targetCenterX, targetCenterY, boxW, boxH, rotRad, samples) {
+      if (!samples || samples.length === 0) return;
+      const cosR = Math.cos(rotRad);
+      const sinR = Math.sin(rotRad);
+
+      // 防止连续狂点导致照片粒子过多影响帧率
+      const cap = IS_MOBILE ? 520 : 1200;
+      if (this.photoParticles.length > cap) {
+        this.photoParticles.splice(0, this.photoParticles.length - cap);
+      }
+
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i];
+        const lx = s.nx * boxW;
+        const ly = s.ny * boxH;
+        const tx = targetCenterX + lx * cosR - ly * sinR;
+        const ty = targetCenterY + lx * sinR + ly * cosR;
+
+        // 略微带一点自然烟花弧线偏移，让聚拢轨迹像真实礼花绽放
+        const angle = Math.atan2(ty - originY, tx - originX) + rand(-0.28, 0.28);
+        const kick = rand(18, 52);
+
+        this.photoParticles.push({
+          phase: 'form',
+          sx: originX,
+          sy: originY,
+          cx: originX + Math.cos(angle) * kick + (tx - originX) * 0.45,
+          cy: originY + Math.sin(angle) * kick + (ty - originY) * 0.45 - rand(12, 34),
+          tx,
+          ty,
+          x: originX,
+          y: originY,
+          prevX: originX,
+          prevY: originY,
+          r: s.r,
+          g: s.g,
+          b: s.b,
+          size: rand(1.4, 2.5),
+          elapsed: 0,
+          formDuration: rand(52, 68), // ~0.88s ~ 1.13s 聚拢落位
+          fadeOutFrames: 18,
+          strobePhase: rand(0, Math.PI * 2)
+        });
+      }
+    }
+
+    spawnPhotoDissolveBurst(centerX, centerY, boxW, boxH, rotRad, samples) {
+      if (!samples || samples.length === 0) return;
+      const cosR = Math.cos(rotRad);
+      const sinR = Math.sin(rotRad);
+
+      const cap = IS_MOBILE ? 520 : 1200;
+      if (this.photoParticles.length > cap) {
+        this.photoParticles.splice(0, this.photoParticles.length - cap);
+      }
+
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i];
+        const lx = s.nx * boxW;
+        const ly = s.ny * boxH;
+        // 微微上漂的关灯位置
+        const px = centerX + lx * cosR - ly * sinR;
+        const py = centerY - boxH * 0.025 + lx * sinR + ly * cosR;
+
+        const outAngle = Math.atan2(ly, lx) + rand(-0.45, 0.45);
+        const outSpeed = rand(0.35, 1.55);
+
+        this.photoParticles.push({
+          phase: 'dissolve',
+          x: px,
+          y: py,
+          prevX: px,
+          prevY: py,
+          vx: Math.cos(outAngle) * outSpeed + rand(-0.25, 0.25),
+          vy: Math.sin(outAngle) * outSpeed * 0.65 - rand(0.1, 0.6),
+          gravity: rand(0.028, 0.056),
+          drag: rand(0.974, 0.988),
+          r: s.r,
+          g: s.g,
+          b: s.b,
+          size: rand(1.4, 2.6),
+          life: 1,
+          decay: rand(0.0088, 0.0145), // ~1.2s ~ 1.85s 缓缓垂落熄灭
+          delayFrames: Math.floor(rand(0, 14)),
+          strobePhase: rand(0, Math.PI * 2)
+        });
+      }
+    }
+
     _spawnMiniSubBurst(x, y, hue) {
       const count = 24;
       for (let i = 0; i < count; i++) {
@@ -1148,6 +1244,99 @@
           ctx.beginPath();
           ctx.arc(p.x, p.y, Math.max(0.85, p.size * 0.58 * strobeBoost), 0, Math.PI * 2);
           ctx.fill();
+        }
+      }
+
+      // 更新与绘制照片烟花混合演变粒子（聚拢开灯 + 关灯碎裂星尘垂落）
+      for (let i = this.photoParticles.length - 1; i >= 0; i--) {
+        const pp = this.photoParticles[i];
+
+        if (pp.phase === 'form') {
+          pp.elapsed += 1;
+          const totalFrames = pp.formDuration + pp.fadeOutFrames;
+          if (pp.elapsed >= totalFrames) {
+            this.photoParticles.splice(i, 1);
+            continue;
+          }
+
+          pp.prevX = pp.x;
+          pp.prevY = pp.y;
+
+          const u = Math.min(1, pp.elapsed / pp.formDuration);
+          // 优雅的三次缓出贝塞尔曲线，星火从爆炸中心自然弧线展开并柔和刹车落位
+          const e = 1 - Math.pow(1 - u, 3);
+          const inv = 1 - e;
+          pp.x = inv * inv * pp.sx + 2 * inv * e * pp.cx + e * e * pp.tx;
+          pp.y = inv * inv * pp.sy + 2 * inv * e * pp.cy + e * e * pp.ty;
+
+          let alpha = u < 0.15 ? (u / 0.15) : 1;
+          if (pp.elapsed > pp.formDuration) {
+            alpha = 1 - (pp.elapsed - pp.formDuration) / pp.fadeOutFrames;
+          }
+
+          // 初爆时偏白炽金，聚拢落位过程中显露照片真实像素色彩
+          const hotMix = Math.max(0, 1 - u * 1.8);
+          const cr = Math.round(pp.r + (255 - pp.r) * hotMix * 0.75);
+          const cg = Math.round(pp.g + (242 - pp.g) * hotMix * 0.75);
+          const cb = Math.round(pp.b + (205 - pp.b) * hotMix * 0.65);
+
+          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(alpha * 0.85).toFixed(3)})`;
+          ctx.lineWidth = pp.size;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pp.prevX, pp.prevY);
+          ctx.lineTo(pp.x, pp.y);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 252, 240, ${(alpha * 0.92).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, pp.size * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // dissolve 阶段：照片关灯后碎裂为彩色+暖金余烬星尘缓缓垂落
+          if (pp.delayFrames > 0) {
+            pp.delayFrames -= 1;
+            continue;
+          }
+
+          pp.prevX = pp.x;
+          pp.prevY = pp.y;
+          pp.vx *= pp.drag;
+          pp.vy *= pp.drag;
+          pp.vy += pp.gravity;
+          pp.x += pp.vx;
+          pp.y += pp.vy;
+          pp.life -= pp.decay;
+
+          if (pp.life <= 0) {
+            this.photoParticles.splice(i, 1);
+            continue;
+          }
+
+          // 逐渐由照片原色冷却过渡到暖金余烬，尾端伴随细腻闪烁
+          const emberMix = clamp(1 - pp.life * 1.15, 0, 0.78);
+          const cr = Math.round(pp.r + (255 - pp.r) * emberMix);
+          const cg = Math.round(pp.g + (196 - pp.g) * emberMix);
+          const cb = Math.round(pp.b + (110 - pp.b) * emberMix);
+
+          pp.strobePhase += 0.45;
+          const twinkle = pp.life < 0.55 && Math.sin(pp.strobePhase) < 0.1 ? 0.25 : 1;
+          const alpha = Math.pow(pp.life, 0.75) * twinkle;
+
+          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(alpha * 0.88).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.7, pp.size * pp.life);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pp.prevX, pp.prevY);
+          ctx.lineTo(pp.x, pp.y);
+          ctx.stroke();
+
+          if (alpha > 0.25) {
+            ctx.fillStyle = `rgba(255, 248, 224, ${(alpha * 0.75).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(pp.x, pp.y, Math.max(0.6, pp.size * 0.42 * pp.life), 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 
@@ -1623,11 +1812,15 @@
 
       toAdd.forEach((file) => {
         const url = URL.createObjectURL(file);
-        this.photos.push({
+        const photoItem = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           url,
-          name: file.name
-        });
+          name: file.name,
+          aspect: 1,
+          samples: []
+        };
+        this.photos.push(photoItem);
+        this._preparePhotoSamples(photoItem);
       });
 
       // 重建本轮烟花队列，使烟花数量严格等于用户上传的照片数量
@@ -1854,8 +2047,59 @@
       }, delay);
     }
 
+    // 预采样照片真实像素点阵与宽高比（用于“烟花星火聚拢成照片 → 关灯碎裂成星尘”）
+    _preparePhotoSamples(photoItem) {
+      const img = new Image();
+      img.onload = () => {
+        const nw = img.naturalWidth || 1;
+        const nh = img.naturalHeight || 1;
+        photoItem.aspect = nw / nh;
+
+        // 手机端自动降采样保障 60fps 丝滑体验，桌面端更细腻
+        const targetCount = IS_MOBILE ? 210 : 380;
+        const cols = Math.max(10, Math.round(Math.sqrt(targetCount * photoItem.aspect)));
+        const rows = Math.max(10, Math.round(targetCount / cols));
+
+        const off = document.createElement('canvas');
+        off.width = cols;
+        off.height = rows;
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        octx.drawImage(img, 0, 0, cols, rows);
+
+        try {
+          const data = octx.getImageData(0, 0, cols, rows).data;
+          const samples = [];
+          for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+              const idx = (y * cols + x) * 4;
+              const a = data[idx + 3];
+              if (a < 40) continue;
+              const r = data[idx];
+              const g = data[idx + 1];
+              const b = data[idx + 2];
+              // 提亮暗部像素少许，让星火粒子在黑夜中更璀璨通透
+              const br = Math.min(255, Math.round(r * 1.12 + 24));
+              const bg = Math.min(255, Math.round(g * 1.12 + 22));
+              const bb = Math.min(255, Math.round(b * 1.12 + 20));
+              samples.push({
+                nx: (x + 0.5) / cols - 0.5,
+                ny: (y + 0.5) / rows - 0.5,
+                r: br,
+                g: bg,
+                b: bb
+              });
+            }
+          }
+          photoItem.samples = samples;
+        } catch (_) {
+          photoItem.samples = [];
+        }
+      };
+      img.src = photoItem.url;
+    }
+
     // ---------------------------------------------------------
-    // 照片“开灯由暗到亮 → 停留 → 关灯由亮到暗”弹出渲染
+    // 照片“烟花粒子聚拢开灯 → 柔边原图停留 → 关灯碎裂成余烬星尘”
     // ---------------------------------------------------------
     spawnLampPhoto({ x, y, rgb, photoData }) {
       // 限制同屏照片数量，防止连点造成画面过密遮挡
@@ -1863,20 +2107,40 @@
         this.photoStage.firstElementChild.remove();
       }
 
+      // 按原图宽高比计算精确展示尺寸，确保粒子点阵与柔边原图严丝合缝重合
+      const aspect = photoData.aspect || 1;
+      const maxW = Math.min(315, window.innerWidth * 0.6);
+      const maxH = Math.min(315, window.innerHeight * 0.46);
+      let boxW = maxW;
+      let boxH = boxW / aspect;
+      if (boxH > maxH) {
+        boxH = maxH;
+        boxW = boxH * aspect;
+      }
+      boxW = Math.max(135, Math.round(boxW));
+      boxH = Math.max(115, Math.round(boxH));
+
       // 计算安全显示坐标，防止屏幕边缘爆炸时照片被裁切
-      const padX = Math.min(180, window.innerWidth * 0.34);
-      const padTop = Math.min(165, window.innerHeight * 0.28);
-      const padBottom = Math.min(195, window.innerHeight * 0.32);
+      const padX = Math.max(boxW * 0.58, Math.min(185, window.innerWidth * 0.34));
+      const padTop = Math.max(boxH * 0.62, Math.min(170, window.innerHeight * 0.28));
+      const padBottom = Math.max(boxH * 0.65, Math.min(200, window.innerHeight * 0.32));
 
       const safeX = clamp(x, padX, window.innerWidth - padX);
       const safeY = clamp(y, padTop, window.innerHeight - padBottom);
+      const rotDeg = rand(-3.5, 3.5);
+      const rotRad = (rotDeg * Math.PI) / 180;
+
+      // 阶段 1：爆炸瞬间立刻发射采样自照片颜色的星火粒子，呈烟花状展开聚拢到原图位置
+      if (photoData.samples && photoData.samples.length > 0) {
+        this.engine.spawnPhotoFormBurst(x, y, safeX, safeY, boxW, boxH, rotRad, photoData.samples);
+      }
 
       const wrapper = document.createElement('div');
       wrapper.className = 'burst-photo';
       wrapper.style.left = `${safeX}px`;
       wrapper.style.top = `${safeY}px`;
       wrapper.style.setProperty('--glow-rgb', rgb);
-      wrapper.style.setProperty('--rot', `${rand(-4.2, 4.2).toFixed(2)}deg`);
+      wrapper.style.setProperty('--rot', `${rotDeg.toFixed(2)}deg`);
       wrapper.style.setProperty('--duration', `${PHOTO_DURATION_MS}ms`);
 
       const halo = document.createElement('div');
@@ -1884,6 +2148,8 @@
 
       const frame = document.createElement('div');
       frame.className = 'photo-frame';
+      frame.style.width = `${boxW}px`;
+      frame.style.height = `${boxH}px`;
 
       const img = document.createElement('img');
       img.src = photoData.url;
@@ -1902,9 +2168,17 @@
       wrapper.appendChild(halo);
       wrapper.appendChild(frame);
 
-      // 动画完整走完“开灯 → 停留 → 关灯”后自动清理 DOM
+      // 阶段 3（约 3.5s 关灯瞬间）：照片由亮渐暗的同时重新碎裂成彩色+暖金余烬星尘缓缓垂落
+      const dissolveTimer = setTimeout(() => {
+        if (wrapper.isConnected && photoData.samples && photoData.samples.length > 0) {
+          this.engine.spawnPhotoDissolveBurst(safeX, safeY, boxW, boxH, rotRad, photoData.samples);
+        }
+      }, Math.round(PHOTO_DURATION_MS * 0.67));
+
+      // 动画完整走完后自动清理 DOM
       wrapper.addEventListener('animationend', (e) => {
         if (e.target === wrapper) {
+          clearTimeout(dissolveTimer);
           wrapper.remove();
         }
       });
